@@ -347,13 +347,18 @@ extern "C" IQK_API bool iqk_flash_attn_noalibi(int type_q, int type_mask, float 
                             int ith, int nth, int n_swa, [[maybe_unused]] const ggml_tensor * dst) {
 
     if (type_q != 0 || type_mask != 1 || max_bias > 0) return false;
+    // Every worker must choose the same path, including workers with no query
+    // rows. Otherwise idle workers report success while others fall back.
+    if (nek1 <= 0 || !iqk_fa_shape_supported(Dk, Dv) || (mask && nek1 % 32 != 0)) return false;
 
     auto indexer = dst->src[5];
     auto rs = dst->src[6];
     auto pos_q = dst->src[7];
     auto pos_k = dst->src[8];
     auto w = dst->src[9];
-    if (rs && (Dk != 128 || Dv != 128)) return false;
+    // The generic path consumes index lists without a mask. The IQK relative
+    // bias kernel requires an explicit mask.
+    if ((!mask && indexer) || (rs && (!mask || Dk != 128 || Dv != 128))) return false;
 
     if (indexer && indexer->type == GGML_TYPE_I32) {
         // an unsupported K/V type must reach the abort below, as without the indexer, not the generic indexer path
@@ -495,7 +500,7 @@ extern "C" IQK_API bool iqk_flash_attn_noalibi(int type_q, int type_mask, float 
     }
 
     if (auto type_k = ggml_type(int_type_k_in), type_v = ggml_type(int_type_v); !are_kv_types_supported(type_k, type_v, rs != nullptr)) {
-        if (rs) return false;
+        if (!mask || rs) return false;
         if (ith == 0) {
             fprintf(stderr, "\n==================== K cache %s coupled with V cache %s is not a supported combination on the CPU backend.\n",
                     ggml_type_name(type_k), ggml_type_name(type_v));

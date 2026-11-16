@@ -28,6 +28,18 @@ struct IQKRelBias {
     }
 };
 
+inline bool iqk_fa_shape_supported(int Dk, int Dv) {
+    return (Dk == 576 && Dv == 512) ||
+           (Dk == 512 && Dv == 512) ||
+           (Dk == 320 && Dv == 256) ||
+           (Dk == 192 && Dv == 128) ||
+           (Dk == 192 && Dv == 192) ||
+           (Dk == 256 && Dv == 256) ||
+           (Dk == 128 && Dv == 128) ||
+           (Dk ==  96 && Dv ==  96) ||
+           (Dk ==  64 && Dv ==  64);
+}
+
 bool iqk_flash_attn_impl(int type_k,             // type of k
                          int type_v,             // type of v
                          int Dk,                 // K head size

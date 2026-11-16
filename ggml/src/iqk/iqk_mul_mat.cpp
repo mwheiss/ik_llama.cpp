@@ -1600,18 +1600,6 @@ void iqk_topk_moe(int n_experts, int n_experts_used, int nrows, const float * lo
 
 #ifdef GGML_IQK_FLASH_ATTENTION
 
-static inline bool iqk_fa_shape_supported(int Dk, int Dv) {
-    return (Dk == 576 && Dv == 512) ||
-           (Dk == 512 && Dv == 512) ||
-           (Dk == 320 && Dv == 256) ||
-           (Dk == 192 && Dv == 128) ||
-           (Dk == 192 && Dv == 192) ||
-           (Dk == 256 && Dv == 256) ||
-           (Dk == 128 && Dv == 128) ||
-           (Dk ==  96 && Dv ==  96) ||
-           (Dk ==  64 && Dv ==  64);
-}
-
 static const ggml_fp16_t iqk_fp16_neg_inf = 0xfc00; // -INFINITY in IEEE-754 half
 
 void * iqk_repack_k(int int_type_k, int nek0, int nek1, int nek2, int nek3, long nbk1, long nbk2, long nbk3,
