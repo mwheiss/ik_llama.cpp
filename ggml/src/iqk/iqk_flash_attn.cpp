@@ -347,6 +347,9 @@ extern "C" IQK_API bool iqk_flash_attn_noalibi(int type_q, int type_mask, float 
                             int ith, int nth, int n_swa, [[maybe_unused]] const ggml_tensor * dst) {
 
     if (type_q != 0 || type_mask != 1 || max_bias > 0) return false;
+    // Every worker must choose the same path, including workers with no query
+    // rows. Otherwise idle workers report success while others fall back.
+    if (!mask || nek1 % 32 != 0 || !iqk_fa_supported_head_sizes(Dk, Dv)) return false;
 
     auto indexer = dst->src[5];
     auto table = dst->src[6];

@@ -1174,6 +1174,11 @@ ggml_tensor * llm_build_context::llm_build_lora_mm(
         }
     }
     struct ggml_tensor * res = ggml_mul_mat(ctx0, w, cur_mm);
+    if (w->type == GGML_TYPE_F16) {
+        // Preserve F32 projection outputs instead of rounding CUDA GEMMs and
+        // their accumulation to F16 before residual and adapter additions.
+        ggml_mul_mat_set_prec(res, GGML_PREC_F32);
+    }
     for (auto & it : lctx.lora_adapters) {
         struct llama_lora_weight * lora = it.first->get_weight(w);
         if (lora == nullptr) {
@@ -1182,10 +1187,10 @@ ggml_tensor * llm_build_context::llm_build_lora_mm(
         const float alpha = it.first->alpha;
         const float rank  = (float) lora->b->ne[0];
         const float scale = alpha ? it.second * alpha / rank : it.second;
-        struct ggml_tensor * ab_cur = ggml_mul_mat(
-            ctx0, lora->b,
-            ggml_mul_mat(ctx0, lora->a, cur)
-        );
+        struct ggml_tensor * a_cur = ggml_mul_mat(ctx0, lora->a, cur);
+        ggml_mul_mat_set_prec(a_cur, GGML_PREC_F32);
+        struct ggml_tensor * ab_cur = ggml_mul_mat(ctx0, lora->b, a_cur);
+        ggml_mul_mat_set_prec(ab_cur, GGML_PREC_F32);
         ab_cur = ggml_scale(ctx0, ab_cur, scale);
         res = ggml_add(ctx0, res, ab_cur);
     }
@@ -1482,8 +1487,12 @@ ggml_tensor * llm_build_context::llm_build_ffn(
          ggml_tensor * post_norm, float post_norm_eps,
          post_norm_data * pnd) {
 
-    auto can_fuse_up_gate = [type_op] (const ggml_tensor * u, const ggml_tensor * g) {
+    auto can_fuse_up_gate = [&lctx, type_op] (ggml_tensor * u, ggml_tensor * g) {
         if (u->type == GGML_TYPE_F8_E4M3_KS || u->type == GGML_TYPE_F8_E4M3_B128) return false;
+        // Fused kernels consume only the base weights.
+        for (const auto & adapter : lctx.lora_adapters) {
+            if (adapter.first->get_weight(u) || adapter.first->get_weight(g)) return false;
+        }
         if (type_op != LLM_FFN_SWIGLU_OAI && type_op != LLM_FFN_SITU) return true;
         return ggml_is_quantized(u->type) && u->type == g->type;
     };
@@ -2045,6 +2054,14 @@ llm_expert_gating_func_type   gating_op,
                          type_op == LLM_FFN_SWIGLU_OAI ||
                          (type_op == LLM_FFN_SITU && (fused_situ_on_gpu || lctx.model.n_gpu_layers == 0) &&
                           lctx.lora_adapters.empty() && lctx.cparams.fused_moe_up_gate));
+    for (const auto & adapter : lctx.lora_adapters) {
+        if ((up_exps && adapter.first->get_weight(up_exps)) ||
+            (gate_exps && adapter.first->get_weight(gate_exps)) ||
+            (up_gate_exps && adapter.first->get_weight(up_gate_exps))) {
+            can_use_fmoe = false;
+            break;
+        }
+    }
 
     bool share_offload_eligible = false;
     if (share_ids_ready && n_tokens <= 32) {
