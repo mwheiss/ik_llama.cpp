@@ -7168,7 +7168,8 @@ static void llama_set_inputs(llama_context & lctx, const llama_batch & batch) {
 
             if (lctx.inp_KQ_mask) {
                 GGML_ASSERT(ggml_backend_buffer_is_host(lctx.inp_KQ_mask->buffer));
-                if (cparams.flash_attn) {
+                // Encoder graphs can allocate an F32 input and cast it inside the graph.
+                if (lctx.inp_KQ_mask->type == GGML_TYPE_F16) {
                     data_f16 = (ggml_half *)lctx.inp_KQ_mask->data;
                 } else {
                     data = (float *) lctx.inp_KQ_mask->data;
@@ -7177,7 +7178,7 @@ static void llama_set_inputs(llama_context & lctx, const llama_batch & batch) {
 
             if (lctx.inp_KQ_mask_swa) {
                 GGML_ASSERT(ggml_backend_buffer_is_host(lctx.inp_KQ_mask_swa->buffer));
-                if (cparams.flash_attn) {
+                if (lctx.inp_KQ_mask_swa->type == GGML_TYPE_F16) {
                     data_swa_f16 = (ggml_half *) lctx.inp_KQ_mask_swa->data;
                 } else {
                     data_swa = (float *) lctx.inp_KQ_mask_swa->data;
@@ -7186,7 +7187,7 @@ static void llama_set_inputs(llama_context & lctx, const llama_batch & batch) {
 
             if (lctx.inp_KQ_mask_swa_win) {
                 GGML_ASSERT(ggml_backend_buffer_is_host(lctx.inp_KQ_mask_swa_win->buffer));
-                if (cparams.flash_attn) {
+                if (lctx.inp_KQ_mask_swa_win->type == GGML_TYPE_F16) {
                     data_swa_win_f16 = (ggml_half *) lctx.inp_KQ_mask_swa_win->data;
                 } else {
                     data_swa_win = (float *) lctx.inp_KQ_mask_swa_win->data;
