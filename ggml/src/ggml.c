@@ -29167,9 +29167,14 @@ static int ggml_compute_forward(struct ggml_compute_params * params, struct ggml
                 } else if (fusion && i + 1 < cgraph->n_nodes &&
                         cgraph->nodes[i+1]->op == GGML_OP_MUL_MAT &&
                         cgraph->nodes[i+1]->src[1] == tensor &&
-                        tensor->ne[0] < 8 &&
-                        tensor->type == GGML_TYPE_F32 &&
-                        cgraph->nodes[i+1]->src[0]->type == GGML_TYPE_F32) {
+                        // The fused kernel does not apply a mask, bias, or sinks.
+                        tensor->src[1] == NULL && tensor->src[2] == NULL &&
+                        ggml_get_op_params_f32(tensor, 1) == 0.0f &&
+                        tensor->ne[0] >= 2 && tensor->ne[0] < 8 &&
+                        tensor->type == GGML_TYPE_F32 && tensor->ne[3] == 1 &&
+                        cgraph->nodes[i+1]->src[0]->type == GGML_TYPE_F32 &&
+                        cgraph->nodes[i+1]->src[0]->ne[2] == tensor->ne[2] &&
+                        cgraph->nodes[i+1]->src[0]->ne[3] == 1) {
                     ggml_compute_forward_fused_softmax_small_gemm_f32(params, cgraph->nodes[i+1]);
                     ++i;
                 } else {
